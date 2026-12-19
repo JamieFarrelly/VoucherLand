@@ -77,12 +77,12 @@
       <form id="form" autocomplete="off">
         <div id="drop" class="drop" tabindex="0" role="button">
           <strong>Choose a screenshot of the voucher</strong>
-          or drop / paste it here. The barcode is read automatically.
+          or drop / paste it here. The barcode, shop, offer and dates are read automatically.
         </div>
         <input id="file" type="file" accept="image/*" hidden>
         <div class="preview" id="preview" hidden>
           <div><img id="preview-img" alt="Uploaded voucher"></div>
-          <div><svg id="preview-barcode"></svg><p class="note" id="scan-note"></p></div>
+          <div><svg id="preview-barcode"></svg><p class="note" id="scan-note"></p><p class="note" id="ocr-note"></p></div>
         </div>
 
         <div class="row">
@@ -147,6 +147,7 @@
 <script src="/vendor/JsBarcode.all.min.js"></script>
 <script src="/vendor/zxing.min.js"></script>
 <script src="/common.js"></script>
+<script src="/parse.js"></script>
 <script src="/admin.js"></script>
 </body>
 </html>

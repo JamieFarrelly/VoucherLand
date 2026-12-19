@@ -2,7 +2,7 @@
 
 A small site for sharing shop vouchers with family.
 
-- **You** (admin) upload a screenshot of a voucher. The barcode is read from the picture automatically. Then you add the shop, offer and expiry date.
+- **You** (admin) upload a screenshot of a voucher. The barcode, shop, offer, start/expiry dates and conditions are read from the picture automatically (in your browser, nothing is sent anywhere). You check them and save. Anything you've already typed is never overwritten.
 - **Family** open one link on their phone and see only the vouchers they can use: nothing that's been used and nothing that has expired. They tap a voucher, show the big barcode at the till, then tap **I've used this voucher**. They can undo for 10 seconds afterwards.
 
 The barcode is redrawn sharply from its number (EAN-13, Code 128, etc.), which scans better than a resized screenshot. The original picture is always one tap away. For QR codes and other 2D codes, the screenshot itself is shown.
@@ -12,7 +12,7 @@ The barcode is redrawn sharply from its number (EAN-13, Code 128, etc.), which s
 - **Cloudflare Pages** hosts the static pages in `public/`.
 - **Pages Functions** in `functions/api/` provide the API. Shared code is in `lib/store.js`.
 - **Workers KV** stores the vouchers and pictures. It's free and doesn't go to sleep when it isn't used.
-- No build step and no frameworks. JsBarcode and ZXing are included in `public/vendor/`.
+- No build step and no frameworks. JsBarcode (draws barcodes), ZXing (reads barcodes) and Tesseract.js (reads text) are included in `public/vendor/`. The text reader (about 7 MB) is only downloaded when you upload a voucher. The wording rules live in `public/parse.js`.
 
 | Page | Who | What |
 |---|---|---|

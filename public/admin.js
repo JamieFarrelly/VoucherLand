@@ -74,6 +74,43 @@
     return null;
   }
 
+
+  // Reads the printed text (shop, offer, dates, conditions). Loaded on first use (about 7 MB).
+  let ocrWorker = null;
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = src; el.onload = resolve; el.onerror = () => reject(new Error('Could not load the text reader'));
+      document.head.appendChild(el);
+    });
+  }
+  async function readText(dataUrl, onStatus) {
+    if (!window.Tesseract) { onStatus('Loading the text reader (first time only)…'); await loadScript('/vendor/tesseract/tesseract.min.js'); }
+    if (!ocrWorker) {
+      ocrWorker = await window.Tesseract.createWorker('eng', 1, {
+        workerPath: '/vendor/tesseract/worker.min.js', corePath: '/vendor/tesseract/', langPath: '/vendor/tesseract/',
+        workerBlobURL: false, gzip: true,
+      });
+    }
+    onStatus('Reading the text…');
+    const { data } = await ocrWorker.recognize(dataUrl);
+    return data.text;
+  }
+
+  const AUTOFILL = [['store', 'shop'], ['title', 'offer'], ['validFrom', 'start date'], ['expires', 'expiry date'], ['details', 'conditions']];
+  // Only fills boxes that are still empty, so nothing you've typed is overwritten.
+  function autofill(text) {
+    const parsed = window.VLParse.parseVoucher(text, window.VL.todayDublin());
+    const filled = []; const missing = [];
+    for (const [field, label] of AUTOFILL) {
+      if (!parsed[field]) { if (!$(field).value && field !== 'validFrom' && field !== 'details') missing.push(label); continue; }
+      if ($(field).value) continue;
+      $(field).value = parsed[field];
+      filled.push(label);
+    }
+    return { filled, missing };
+  }
+
   // Shrinks big screenshots so they store quickly.
   function shrink(blob, maxSide = 1400) {
     return new Promise((resolve, reject) => {
@@ -118,8 +155,30 @@
       $('scan-note').className = 'note bad';
     }
     updateBarcodePreview();
+
+    // Now the printed text. The form stays usable while this runs.
+    const forFile = imageData;
+    const info = $('ocr-note');
+    info.className = 'note'; info.textContent = '';
+    try {
+      const text = await readText(forFile, (t) => { info.textContent = t; });
+      if (forFile !== imageData) return; // a different picture was chosen meanwhile
+      const { filled, missing } = autofill(text);
+      if (filled.length) {
+        info.textContent = `Filled in from the picture: ${filled.join(', ')}. Please check them.`;
+        info.className = 'note ok';
+      } else {
+        info.textContent = "Couldn't read the details from the picture. Please type them in.";
+        info.className = 'note bad';
+      }
+      if (filled.length && missing.length) info.textContent += ` Still needed: ${missing.join(', ')}.`;
+    } catch (err) {
+      info.textContent = `Couldn't read the text (${err.message}). Please type the details in.`;
+      info.className = 'note bad';
+    }
     if (!$('store').value) $('store').value = store.get('vl_last_store') || '';
-    ($('store').value ? $('title') : $('store')).focus();
+    const next = ['store', 'title', 'expires'].find((f) => !$(f).value);
+    if (next) $(next).focus();
   }
 
   function updateBarcodePreview() {
@@ -154,7 +213,7 @@
   function resetForm() {
     $('form').reset();
     imageData = null; editingId = null;
-    $('preview').hidden = true; $('preview-img').removeAttribute('src'); $('preview-barcode').innerHTML = '';
+    $('preview').hidden = true; $('preview-img').removeAttribute('src'); $('preview-barcode').innerHTML = ''; $('ocr-note').textContent = '';
     $('form-title').textContent = 'Add a voucher';
     $('save').textContent = 'Save voucher';
     $('drop').hidden = false;
