@@ -43,6 +43,36 @@ The family link is `https://your-site/#code=FAMILY_KEY`. Because the code is aft
 
 To use your own domain, go to the Pages project → Custom domains.
 
+## Deploying from the command line
+
+If you'd rather not connect the repo in the dashboard, you can deploy from your computer. Run this once:
+
+```sh
+npm install
+npx wrangler login
+npx wrangler kv namespace create voucherland   # prints an id; put it in wrangler.toml
+npx wrangler pages project create voucherland --production-branch main
+npx wrangler pages secret put ADMIN_KEY --project-name voucherland
+npx wrangler pages secret put FAMILY_KEY --project-name voucherland
+```
+
+Then deploy (and run this again after every change; merging to GitHub does **not** deploy in this setup):
+
+```sh
+git pull
+npx wrangler pages deploy public --project-name voucherland
+```
+
+### Your web address
+
+Creating the project named `voucherland` gives you **https://voucherland.pages.dev**. It always shows the latest production deploy, so use it for the family link and bookmarks. The admin page is at **https://voucherland.pages.dev/admin.html**.
+
+Each deploy also prints its own address with a random prefix, such as `https://3fcc6394.voucherland.pages.dev`. That is only a snapshot of that one deploy. Don't share it. Open the admin page on `voucherland.pages.dev` before copying the family link, because the link is built from the address you're on.
+
+If the name `voucherland` had already been taken on Cloudflare, you'd get something like `voucherland-abc.pages.dev` instead.
+
+To get automatic deploys when you merge to `main`, create the Pages project with *Connect to Git* in the dashboard instead (see Setup above). Pull request previews share the live storage, so don't add test vouchers from a preview.
+
 ## Local development
 
 ```sh
