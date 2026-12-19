@@ -1,0 +1,11 @@
+{
+  "name": "voucherland",
+  "private": true,
+  "description": "Share shop vouchers with family: upload a screenshot, they show it at the till and mark it used.",
+  "scripts": {
+    "dev": "wrangler pages dev public --kv VOUCHERS"
+  },
+  "devDependencies": {
+    "wrangler": "^3.114.0"
+  }
+}

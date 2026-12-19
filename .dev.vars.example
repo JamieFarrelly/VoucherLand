@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local development (npm run dev)
+ADMIN_KEY=local-admin-key
+FAMILY_KEY=local-family
