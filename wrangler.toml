@@ -1,0 +1,7 @@
+name = "voucherland"
+pages_build_output_dir = "public"
+compatibility_date = "2025-07-01"
+
+[[kv_namespaces]]
+binding = "VOUCHERS"
+id = "e42be7e7af5d4c239115aaf574dea192"
