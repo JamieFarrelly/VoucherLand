@@ -24,11 +24,19 @@ export async function onRequestPatch({ request, env, params, data }) {
     }
   }
 
+  let removeImage = false;
   if (typeof used === 'boolean') {
+    if (!used && voucher.imageRemoved && voucher.format === 'IMAGE') {
+      // Picture-only vouchers can't be shown without their picture.
+      return json({ error: "This voucher can't be restored because its picture was removed when it was used. Please add it again." }, 409);
+    }
     voucher.usedAt = used ? new Date().toISOString() : null;
+    // The picture is no longer needed once it's used. Barcodes are redrawn from the number.
+    if (used) { voucher.imageRemoved = true; removeImage = true; }
   }
 
   await saveAll(env, list);
+  if (removeImage) await env.VOUCHERS.delete(`img:${voucher.id}`);
   return json({ voucher: { ...voucher, status: statusOf(voucher, todayDublin()) } });
 }
 

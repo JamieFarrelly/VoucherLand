@@ -87,4 +87,4 @@ npm run dev    # http://localhost:8788  (local KV, nothing touches Cloudflare)
 - Vouchers with a future "valid from" date appear under *Coming soon*, with a warning if they're opened.
 - While a voucher is open, the screen is kept on where the browser supports it.
 - The admin page stops the same barcode being added twice by accident.
-- Used and expired vouchers stay in storage so the admin can see the history. Delete them from the admin page when you like.
+- When a voucher is marked used, its screenshot is deleted. The small record (shop, offer, dates, barcode number) stays so the admin can see the history and undo it. Picture-only vouchers (QR codes) can't be undone, because the picture was all there was. Expired vouchers keep their picture. Delete them from the admin page when you like.

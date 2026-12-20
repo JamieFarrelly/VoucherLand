@@ -168,10 +168,12 @@
         vouchers = vouchers.filter((x) => x.id !== v.id);
         $('confirm').hidden = true;
         history.back(); // back to the list
-        showToast(`Done – ${v.store} ${v.title} marked as used.`, async () => {
+        // Picture-only vouchers lose their picture when used, so they can't be undone.
+        const undo = v.format === 'IMAGE' ? null : async () => {
           await api(key, `/api/vouchers/${encodeURIComponent(v.id)}`, { method: 'PATCH', body: { used: false } });
           await load({ quiet: true });
-        });
+        };
+        showToast(`Done – ${v.store} ${v.title} marked as used.`, undo);
       } catch (err) {
         $('confirm').hidden = true;
         alert(err.message);
