@@ -7,6 +7,7 @@
   let all = [];
   let imageData = null; // data URL of the (shrunk) screenshot
   let editingId = null;
+  let originalUrl = null; // larger copy used only for reading text
 
   // ---------- Sign in ----------
   async function start() {
@@ -66,10 +67,16 @@
       try {
         const hints = new Map([[window.ZXing.DecodeHintType.TRY_HARDER, true]]);
         const reader = new window.ZXing.BrowserMultiFormatReader(hints);
-        const res = await reader.decodeFromImageUrl(url);
-        const name = window.ZXing.BarcodeFormat[res.getBarcodeFormat()];
-        return { code: res.getText(), format: ZX_TO_JS[name] || 'IMAGE', raw: name };
-      } catch { /* not found */ } finally { URL.revokeObjectURL(url); }
+        // Photos of paper vouchers often only scan at a particular size, so try a few.
+        for (const side of [0, 1600, 1000, 700]) {
+          try {
+            const src = side ? await shrink(blob, side) : url;
+            const res = await reader.decodeFromImageUrl(src);
+            const name = window.ZXing.BarcodeFormat[res.getBarcodeFormat()];
+            return { code: res.getText(), format: ZX_TO_JS[name] || 'IMAGE', raw: name };
+          } catch { /* try the next size */ }
+        }
+      } finally { URL.revokeObjectURL(url); }
     }
     return null;
   }
@@ -97,10 +104,70 @@
     return data.text;
   }
 
+  // Photos of paper vouchers read much better in plain black and white.
+  // Local (adaptive) threshold copes with shadows and uneven light.
+  function blackAndWhite(dataUrl, maxSide = 1600) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale); const h = Math.round(img.height * scale);
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const px = ctx.getImageData(0, 0, w, h);
+        const d = px.data;
+        const gray = new Float64Array(w * h);
+        for (let i = 0; i < w * h; i++) gray[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+        const W = w + 1; const sum = new Float64Array(W * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let row = 0;
+          for (let x = 0; x < w; x++) { row += gray[y * w + x]; sum[(y + 1) * W + x + 1] = sum[y * W + x + 1] + row; }
+        }
+        const r = Math.max(8, Math.round(Math.max(w, h) / 60)); const C = 15;
+        for (let y = 0; y < h; y++) {
+          const y0 = Math.max(0, y - r); const y1 = Math.min(h, y + r + 1);
+          for (let x = 0; x < w; x++) {
+            const x0 = Math.max(0, x - r); const x1 = Math.min(w, x + r + 1);
+            const mean = (sum[y1 * W + x1] - sum[y0 * W + x1] - sum[y1 * W + x0] + sum[y0 * W + x0]) / ((y1 - y0) * (x1 - x0));
+            const v = gray[y * w + x] < mean - C ? 0 : 255;
+            const k = (y * w + x) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
+          }
+        }
+        ctx.putImageData(px, 0, 0);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = () => reject(new Error('Could not prepare the picture'));
+      img.src = dataUrl;
+    });
+  }
+
+  // Keeps the better of two readings, field by field.
+  function bestOf(a, b) {
+    const out = { ...a };
+    for (const f of ['store', 'title', 'details']) if (!out[f] && b[f]) out[f] = b[f];
+    const rank = { expiry: 3, range: 2, guess: 1, '': 0 };
+    if (rank[b.dateSource] > rank[a.dateSource]) { out.expires = b.expires; out.validFrom = b.validFrom; out.dateSource = b.dateSource; }
+    else if (!out.validFrom && b.validFrom && b.expires === out.expires) out.validFrom = b.validFrom;
+    return out;
+  }
+
+  async function readVoucher(original, onStatus) {
+    const today = window.VL.todayDublin();
+    let parsed = window.VLParse.parseVoucher(await readText(original, onStatus), today);
+    const good = parsed.title && (parsed.dateSource === 'expiry' || parsed.dateSource === 'range');
+    if (!good) {
+      // Probably a photo of a paper voucher: try again in black and white.
+      onStatus('Looking more closely…');
+      const bw = await blackAndWhite(original);
+      parsed = bestOf(parsed, window.VLParse.parseVoucher(await readText(bw, onStatus), today));
+    }
+    return parsed;
+  }
+
   const AUTOFILL = [['store', 'shop'], ['title', 'offer'], ['validFrom', 'start date'], ['expires', 'expiry date'], ['details', 'conditions']];
   // Only fills boxes that are still empty, so nothing you've typed is overwritten.
-  function autofill(text) {
-    const parsed = window.VLParse.parseVoucher(text, window.VL.todayDublin());
+  function autofill(parsed) {
     const filled = []; const missing = [];
     for (const [field, label] of AUTOFILL) {
       if (!parsed[field]) { if (!$(field).value && field !== 'validFrom' && field !== 'details') missing.push(label); continue; }
@@ -139,6 +206,8 @@
     $('scan-note').className = 'note';
     try {
       imageData = await shrink(file);
+      // A larger copy just for reading the small print on photos; not stored.
+      originalUrl = await shrink(file, 2400);
       $('preview-img').src = imageData;
     } catch (err) { setMsg(err.message, 'bad'); return; }
 
@@ -161,9 +230,16 @@
     const info = $('ocr-note');
     info.className = 'note'; info.textContent = '';
     try {
-      const text = await readText(forFile, (t) => { info.textContent = t; });
+      const parsed = await readVoucher(originalUrl, (t) => { info.textContent = t; });
       if (forFile !== imageData) return; // a different picture was chosen meanwhile
-      const { filled, missing } = autofill(text);
+      // No barcode scanned? Use the number printed under it, if its check digit is right.
+      if (!$('code').value && parsed.code) {
+        $('code').value = parsed.code; $('format').value = parsed.codeFormat;
+        $('scan-note').textContent = `Barcode number read from the printed digits: ${parsed.code}`;
+        $('scan-note').className = 'note ok';
+        updateBarcodePreview();
+      }
+      const { filled, missing } = autofill(parsed);
       if (filled.length) {
         info.textContent = `Filled in from the picture: ${filled.join(', ')}. Please check them.`;
         info.className = 'note ok';
@@ -172,6 +248,7 @@
         info.className = 'note bad';
       }
       if (filled.length && missing.length) info.textContent += ` Still needed: ${missing.join(', ')}.`;
+      if (parsed.dateSource === 'guess' && filled.includes('expiry date')) info.textContent += ' The expiry date was a guess, so check it carefully.';
     } catch (err) {
       info.textContent = `Couldn't read the text (${err.message}). Please type the details in.`;
       info.className = 'note bad';

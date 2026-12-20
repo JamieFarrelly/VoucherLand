@@ -2,7 +2,7 @@
 
 A small site for sharing shop vouchers with family.
 
-- **You** (admin) upload a screenshot of a voucher. The barcode, shop, offer, start/expiry dates and conditions are read from the picture automatically (in your browser, nothing is sent anywhere). You check them and save. Anything you've already typed is never overwritten.
+- **You** (admin) upload a screenshot from a shop's app, or a photo of a paper voucher (e.g. the coupon printed on a Dunnes receipt). The barcode, shop, offer, start/expiry dates and conditions are read from the picture automatically (in your browser, nothing is sent anywhere). Photos of paper get a second, black-and-white pass so the small print reads properly, and if the barcode itself won't scan, the number printed under it is used (only when its check digit is valid). Refund/return dates on receipts are ignored. You check them and save. Anything you've already typed is never overwritten.
 - **Family** open one link on their phone and see only the vouchers they can use: nothing that's been used and nothing that has expired. They tap a voucher, show the big barcode at the till, then tap **I've used this voucher**. They can undo for 10 seconds afterwards.
 
 The barcode is redrawn sharply from its number (EAN-13, Code 128, etc.), which scans better than a resized screenshot. The original picture is always one tap away. For QR codes and other 2D codes, the screenshot itself is shown.

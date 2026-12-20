@@ -51,14 +51,20 @@
   }
 
   const clean = (text) => String(text || '')
+    .replace(/£/g, '€')
     .replace(/[|]/g, 'I')
     .replace(/[ \t\u00a0]+/g, ' ')
     .replace(/\r/g, '');
 
+  // Receipts also print a "returned up to 17/01/27" date, which is not the voucher's.
+  const NOT_VOUCHER_LINE = /return|refund|exchange|receipt|statutory/i;
+
   function parseDates(text, todayIso) {
-    const flat = clean(text).replace(/\n/g, ' ');
+    const lines = clean(text).split('\n');
+    // Skip refund lines and the line after them (the date often wraps onto it).
+    const flat = lines.filter((l, i) => !NOT_VOUCHER_LINE.test(l) && !(i > 0 && NOT_VOUCHER_LINE.test(lines[i - 1]))).join(' ');
     const [ty, tm, td] = todayIso.split('-').map(Number);
-    const out = { validFrom: '', expires: '' };
+    const out = { validFrom: '', expires: '', dateSource: '' };
 
     // Fill in a missing year: the next time that day comes round (allowing a couple of weeks back).
     const resolve = (dt, hintYear) => {
@@ -85,9 +91,10 @@
 
     // Prefer an explicit "Expires" date; otherwise the end of a range; otherwise any lone date.
     let end = expiryDt || toDt;
+    out.dateSource = expiryDt ? 'expiry' : toDt ? 'range' : '';
     if (!end) {
       const any = one.exec(flat);
-      if (any) end = dateFromMatch(any, 1);
+      if (any) { end = dateFromMatch(any, 1); out.dateSource = 'guess'; }
     }
     if (!end) return out;
 
@@ -135,7 +142,9 @@
     if ((m = /(\d{1,2})\s?%\s*off/i.exec(flat))) {
       return `${m[1]}% off${spend ? ` €${fmt(spend[1])}` : ''}`;
     }
-    if ((m = /save\s*(?:up to\s*)?(?:€|eur\s?)\s?(\d+(?:[.,]\d{1,2})?)/i.exec(flat))) return `Save €${fmt(m[1])}`;
+    if ((m = /save\s*(?:up to\s*)?(?:€|eur\s?)\s?(\d+(?:[.,]\d{1,2})?)/i.exec(flat))) {
+      return spend ? `€${fmt(m[1])} off €${fmt(spend[1])}` : `Save €${fmt(m[1])}`;
+    }
     if ((m = /(buy\s*\d+\s*get\s*\d+\s*(?:free|half price)?|\d\s*for\s*(?:€|eur\s?)\s?\d+(?:[.,]\d{1,2})?)/i.exec(flat))) {
       return m[1].replace(/\s+/g, ' ').replace(/^./, (c) => c.toUpperCase());
     }
@@ -152,15 +161,35 @@
     const parts = [];
     for (let i = start; i < lines.length && parts.length < 4; i++) {
       const l = lines[i];
-      if (/^(expires?|expiry|use\s+by|valid\s+(from\s+)?\d|terms|t&cs?|\d[\d\s]{7,}$)/i.test(l)) break;
+      if (/^(expires?|expiry|use\s+by|valid\s+(from\s+)?\d|(voucher|coupon|offer)\s+val|terms|t&cs?|\d[\d\s]{7,}$)/i.test(l)) break;
       if (/^\d[\d\s]{7,}$/.test(l)) break;
-      parts.push(l);
+      const tidy = l.replace(/^[^A-Za-z0-9€]+|[^A-Za-z0-9€.)!%]+$/g, '').replace(/\s+[|I1il]\s*[-—]?\s*$/g, '').trim();
+      if (tidy) parts.push(tidy);
     }
     return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
   }
 
+  // The digits printed under a barcode. Only EAN-13/EAN-8 numbers whose
+  // check digit is right are accepted, so a misread number is never used.
+  function eanOk(digits) {
+    const n = digits.split('').map(Number);
+    const check = n.pop();
+    let sum = 0;
+    n.reverse().forEach((v, i) => { sum += v * (i % 2 === 0 ? 3 : 1); });
+    return (10 - (sum % 10)) % 10 === check;
+  }
+  function parseCode(text) {
+    const runs = (String(text || '').match(/\d[\d ]{6,18}\d/g) || []).map((r) => r.replace(/ /g, ''));
+    for (const len of [13, 8]) {
+      const hit = runs.find((r) => r.length === len && eanOk(r));
+      if (hit) return { code: hit, codeFormat: len === 13 ? 'EAN13' : 'EAN8' };
+    }
+    return { code: '', codeFormat: '' };
+  }
+
   function parseVoucher(text, todayIso) {
     return {
+      ...parseCode(text),
       store: parseStore(text),
       title: parseTitle(text),
       ...parseDates(text, todayIso),
@@ -168,5 +197,5 @@
     };
   }
 
-  return { parseVoucher, parseDates, parseStore, parseTitle, parseDetails };
+  return { parseVoucher, parseCode, parseDates, parseStore, parseTitle, parseDetails };
 });
