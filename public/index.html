@@ -56,6 +56,8 @@
   .urgent { color: var(--red) !important; font-weight: 700; }
   .soon { color: var(--amber) !important; font-weight: 700; }
   .card.upcoming { opacity: .8; }
+  .tip { background: #e6f1ed; color: #124136; border-radius: 14px; padding: 14px 16px; margin: 6px 0 18px; font-size: 18px; }
+  .tip strong { display: block; margin-bottom: 2px; }
   .empty { background: #fff; border-radius: var(--radius); padding: 32px 22px; text-align: center; color: var(--muted); }
   .empty strong { display: block; color: var(--ink); font-size: 23px; margin-bottom: 6px; }
 
@@ -112,6 +114,7 @@
   <section id="list" hidden>
     <h1>Vouchers</h1>
     <p class="sub">Tap a voucher to use it at the till.</p>
+    <div class="tip" id="tip" hidden><strong>You can use more than one</strong>Vouchers can be combined. For example, if you spend €50, you can use two €5 off €25 vouchers.</div>
     <div id="list-body"><p class="spinner">Loading…</p></div>
   </section>
 

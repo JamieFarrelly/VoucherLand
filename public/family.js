@@ -57,6 +57,7 @@
     if (active.length) html += `<div class="cards">${active.map(cardHtml).join('')}</div>`;
     if (upcoming.length) html += `<h2>Coming soon</h2><div class="cards">${upcoming.map(cardHtml).join('')}</div>`;
     $('list-body').innerHTML = html;
+    $('tip').hidden = active.length === 0;
   }
 
   function renderError(message) {
